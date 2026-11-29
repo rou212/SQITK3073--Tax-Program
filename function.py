@@ -7,18 +7,24 @@ def validate_ic(ic_number):
 
 
 def register_user(user_id, ic_number, users_file="users.csv"):
+  user_id = str(user_id).strip()
+  ic_number = str(ic_number).strip()
+
+  if not user_id or not user_id.isdigit():
+    print("[Error] Please enter a valid numeric User ID.")
+    return False
+
   if not validate_ic(ic_number):
     print("[Error] Invalid IC number. Must be exactly 12 digits.")
     return False
 
-
-  if os.path.exists(users_file):
+  if os.path.exists(users_file) and os.path.getsize(users_file) > 0:
     try:
-      df_users = pd.read_csv(users_file)
+      df_users = pd.read_csv(users_file, dtype=str)
       if (
           not df_users.empty
           and "User_ID" in df_users.columns
-          and str(user_id) in df_users["User_ID"].astype(str).values
+          and user_id in df_users["User_ID"].astype(str).str.strip().values
       ):
         print(f"[Error] User ID '{user_id}' already exists. Choose another.")
         return False
@@ -26,9 +32,9 @@ def register_user(user_id, ic_number, users_file="users.csv"):
       pass
 
   password = ic_number[-4:]
+  user_list = [user_id, ic_number, password]
   user_keys = ["User_ID", "IC_Number", "Password"]
-  user_values = [str(user_id), str(ic_number), str(password)]
-  new_user_dict = dict(zip(user_keys, user_values))
+  new_user_dict = dict(zip(user_keys, user_list))
 
   df_new = pd.DataFrame([new_user_dict])
   if not os.path.exists(users_file) or os.path.getsize(users_file) == 0:
@@ -42,19 +48,26 @@ def register_user(user_id, ic_number, users_file="users.csv"):
 
 
 def authenticate_user(user_id, password, users_file="users.csv"):
-  if not os.path.exists(users_file):
+  user_id = str(user_id).strip()
+  password = str(password).strip()
+
+  if not user_id or not user_id.isdigit():
+    print("[Error] Please enter a valid numeric User ID.")
+    return False
+
+  if not os.path.exists(users_file) or os.path.getsize(users_file) == 0:
     print("[Error] No registered users found. Please register first.")
     return False
 
   try:
-    df_users = pd.read_csv(users_file)
+    df_users = pd.read_csv(users_file, dtype=str)
     if df_users.empty:
       print("[Error] User database is empty.")
       return False
 
     match = df_users[
-        (df_users["User_ID"].astype(str) == str(user_id))
-        & (df_users["Password"].astype(str) == str(password))
+        (df_users["User_ID"].astype(str).str.strip() == user_id)
+        & (df_users["Password"].astype(str).str.strip() == password)
     ]
     if not match.empty:
       print(f"[Success] Welcome back, {user_id}!")
@@ -96,9 +109,7 @@ def calculate_tax(annual_income, tax_relief):
       tax_before_rebate += taxable_in_band * rate
       break
 
-
   tax_rebate = 400.0 if chargeable_income <= 35000.0 else 0.0
-
   final_tax_payable = max(0.0, tax_before_rebate - tax_rebate)
 
   return {
@@ -118,8 +129,6 @@ def save_tax_record(
     results,
     records_file="tax_records.csv",
 ):
-
-
   record_keys = [
       "User_ID",
       "Test_Case_ID",
@@ -133,25 +142,46 @@ def save_tax_record(
   ]
   record_values = [
       str(user_id),
-      test_case_id if test_case_id else "N/A",
-      year_assessment,
+      str(test_case_id) if test_case_id else "N/A",
+      int(year_assessment),
       round(float(annual_income), 2),
       round(float(tax_relief), 2),
-      results["Chargeable_Income"],
-      results["Tax_Before_Rebate"],
-      results["Tax_Rebate"],
-      results["Final_Tax_Payable"],
+      round(float(results["Chargeable_Income"]), 2),
+      round(float(results["Tax_Before_Rebate"]), 2),
+      round(float(results["Tax_Rebate"]), 2),
+      round(float(results["Final_Tax_Payable"]), 2),
   ]
 
-
   record_dict = dict(zip(record_keys, record_values))
-
-  df_new = pd.DataFrame([record_dict])
+  records_list = [record_dict]
+  df_new = pd.DataFrame(records_list)
 
   if not os.path.exists(records_file) or os.path.getsize(records_file) == 0:
     df_new.to_csv(records_file, index=False)
   else:
     df_new.to_csv(records_file, mode="a", header=False, index=False)
+
+
+def replace_test_case_records(test_records_dicts, records_file="tax_records.csv"):
+  test_ids = {"T01", "T02", "T03", "T04", "T05"}
+  df_new_tests = pd.DataFrame(test_records_dicts)
+
+  if os.path.exists(records_file) and os.path.getsize(records_file) > 0:
+    try:
+      df_existing = pd.read_csv(records_file)
+      if not df_existing.empty and "Test_Case_ID" in df_existing.columns:
+        df_kept = df_existing[
+            ~df_existing["Test_Case_ID"].astype(str).isin(test_ids)
+        ]
+        df_combined = pd.concat([df_kept, df_new_tests], ignore_index=True)
+      else:
+        df_combined = df_new_tests
+    except pd.errors.EmptyDataError:
+      df_combined = df_new_tests
+  else:
+    df_combined = df_new_tests
+
+  df_combined.to_csv(records_file, index=False)
 
 
 def load_and_display_records(records_file="tax_records.csv"):
@@ -161,6 +191,9 @@ def load_and_display_records(records_file="tax_records.csv"):
 
   try:
     df_records = pd.read_csv(records_file)
+    if df_records.empty:
+      print("[Info] No tax records found in file.")
+      return None
     print("\n" + "=" * 95)
     print(" SAVED TAX RECORDS (tax_records.csv)")
     print("=" * 95)
@@ -170,3 +203,6 @@ def load_and_display_records(records_file="tax_records.csv"):
   except Exception as e:
     print(f"[Error] Failed to load tax records: {e}")
     return None
+
+
+
