@@ -1,9 +1,9 @@
-
-from function import (
+from functions import (
     authenticate_user,
     calculate_tax,
     load_and_display_records,
     register_user,
+    replace_test_case_records,
     save_tax_record,
 )
 
@@ -18,20 +18,42 @@ def run_test_cases(current_user):
   ]
 
   print("\n--- Executing Required Tax Calculation Test Cases (YA 2026) ---")
+  test_records_dicts = []
+
   for tc in test_cases:
     res = calculate_tax(tc["income"], tc["relief"])
-    save_tax_record(
-        user_id=current_user,
-        test_case_id=tc["id"],
-        year_assessment=2026,
-        annual_income=tc["income"],
-        tax_relief=tc["relief"],
-        results=res,
-    )
+    record_keys = [
+        "User_ID",
+        "Test_Case_ID",
+        "Year_Assessment",
+        "Annual_Income",
+        "Total_Tax_Relief",
+        "Chargeable_Income",
+        "Tax_Before_Rebate",
+        "Tax_Rebate",
+        "Final_Tax_Payable",
+    ]
+    record_values = [
+        str(current_user),
+        tc["id"],
+        2026,
+        round(float(tc["income"]), 2),
+        round(float(tc["relief"]), 2),
+        res["Chargeable_Income"],
+        res["Tax_Before_Rebate"],
+        res["Tax_Rebate"],
+        res["Final_Tax_Payable"],
+    ]
+    test_records_dicts.append(dict(zip(record_keys, record_values)))
     print(
-        f"Test Case {tc['id']} processed & saved -> Chargeable: RM{res['Chargeable_Income']:,.2f} | Final Tax: RM{res['Final_Tax_Payable']:,.2f}"
+        f"Test Case {tc['id']} processed -> Chargeable: RM{res['Chargeable_Income']:,.2f} | Final Tax: RM{res['Final_Tax_Payable']:,.2f}"
     )
-  print("[Success] All 5 test cases successfully calculated and saved to tax_records.csv!\n")
+
+  replace_test_case_records(test_records_dicts)
+  print(
+      "[Success] All 5 test cases successfully calculated and saved to"
+      " tax_records.csv!\n"
+  )
 
 
 def main():
@@ -85,7 +107,9 @@ def main():
         print("[Error] Please log in first before calculating tax.")
         continue
 
-      print(f"\n--- Personal Income Tax Calculation (YA 2026) [{current_user}] ---")
+      print(
+          f"\n--- Personal Income Tax Calculation (YA 2026) [{current_user}] ---"
+      )
       try:
         income_input = input("Enter Annual Income (RM): ").strip()
         relief_input = input("Enter Total Eligible Tax Relief (RM): ").strip()
@@ -155,5 +179,8 @@ def main():
       print("[Error] Invalid choice! Please select between 1 and 7.")
 
 
+
 if __name__ == "__main__":
   main()
+
+
